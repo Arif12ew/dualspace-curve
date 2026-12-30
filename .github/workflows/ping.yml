@@ -1,9 +1,0 @@
-name: Ping Runner
-on:
-  push:
-    paths: ['.github/workflows/ping.yml']
-jobs:
-  ping:
-    runs-on: ubuntu-latest
-    steps:
-      - run: echo "RUNNER OK"
