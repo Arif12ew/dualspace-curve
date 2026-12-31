@@ -9,6 +9,13 @@ import com.dualspace.curve.data.EngineMode
 import com.dualspace.curve.data.InstalledAppInfo
 import top.niunaijun.blackbox.BlackBoxCore
 
+/**
+ * Real multi-instance virtualization engine backed by BlackBoxCore (:Bcore).
+ *
+ * Each clone gets its own isolated containerUserId (0, 1, 2...) with a separate data
+ * directory and login state — launching a clone runs ONLY the virtualized instance,
+ * never the phone's original host app.
+ */
 class BlackBoxCloneEngine(
     private val context: Context
 ) : CloneEngine {
@@ -40,66 +47,17 @@ class BlackBoxCloneEngine(
             .sortedBy { it.appName.lowercase() }
     }
 
-    override suspend fun installGms(userId: Int): EngineResult<Unit> {
-        return try {
-            val core = BlackBoxCore.get()
-            val supportMethod = core.javaClass.methods.firstOrNull {
-                it.name == "isSupportGms" && it.parameterTypes.isEmpty()
-            }
-            val supported = (supportMethod?.invoke(core) as? Boolean) ?: true
-            if (!supported) {
-                return EngineResult.Failure("This device/engine build does not support virtual GMS.")
-            }
-
-            val isInstalledMethod = core.javaClass.methods.firstOrNull {
-                it.name == "isInstallGms" &&
-                    it.parameterTypes.size == 1 &&
-                    it.parameterTypes[0] == Int::class.javaPrimitiveType
-            }
-            val already = (isInstalledMethod?.invoke(core, userId) as? Boolean) ?: false
-            if (already) {
-                return EngineResult.Success(Unit)
-            }
-
-            val installMethod = core.javaClass.methods.firstOrNull {
-                it.name == "installGms" &&
-                    it.parameterTypes.size == 1 &&
-                    it.parameterTypes[0] == Int::class.javaPrimitiveType
-            } ?: return EngineResult.Failure("GMS installer API not found in BlackBox core.")
-
-            val res = installMethod.invoke(core, userId)
-            val successField = res?.javaClass?.fields?.firstOrNull { it.name == "success" }
-            val msgField = res?.javaClass?.fields?.firstOrNull { it.name == "msg" }
-            val ok = when {
-                res is Boolean -> res
-                successField != null -> (successField.get(res) as? Boolean) ?: true
-                else -> true
-            }
-            if (ok) {
-                EngineResult.Success(Unit)
-            } else {
-                val msg = msgField?.get(res) as? String
-                EngineResult.Failure(msg ?: "Could not enable Google Play Services in space #$userId.")
-            }
-        } catch (e: Throwable) {
-            EngineResult.Failure(e.message ?: "Error enabling Google Play Services.")
-        }
-    }
-
     override suspend fun createIsolatedClone(packageName: String, userId: Int): EngineResult<Unit> {
         return try {
             val core = BlackBoxCore.get()
             if (core.isInstalled(packageName, userId)) {
                 return EngineResult.Success(Unit)
             }
-            // Best-effort GMS setup inside the container so Play-dependent apps work better.
-            runCatching { installGms(userId) }
-
             val result = core.installPackageAsUser(packageName, userId)
             if (result.success) {
                 EngineResult.Success(Unit)
             } else {
-                EngineResult.Failure(result.msg ?: "Could not clone $packageName into isolated space #$userId.")
+                EngineResult.Failure(result.msg ?: "Could not clone $packageName into isolated container #$userId.")
             }
         } catch (e: Throwable) {
             EngineResult.Failure(e.message ?: "Virtual engine error while cloning $packageName.")
@@ -109,39 +67,22 @@ class BlackBoxCloneEngine(
     override suspend fun launchClone(clone: ClonedApp): EngineResult<Unit> {
         return try {
             val core = BlackBoxCore.get()
-            val userId = clone.containerUserId
-
-            if (!core.isInstalled(clone.packageName, userId)) {
-                val installRes = core.installPackageAsUser(clone.packageName, userId)
+            if (!core.isInstalled(clone.packageName, clone.containerUserId)) {
+                val installRes = core.installPackageAsUser(clone.packageName, clone.containerUserId)
                 if (!installRes.success) {
                     return EngineResult.Failure(
-                        installRes.msg ?: "Failed to prepare isolated ${clone.displayTitle}."
+                        installRes.msg ?: "Failed to prepare isolated clone ${clone.displayTitle}."
                     )
                 }
             }
-
-            // First launch attempt
-            var launched = core.launchApk(clone.packageName, userId)
-            if (!launched) {
-                // Retry once after ensuring GMS & reinstalling the virtual entry cleanly
-                runCatching { installGms(userId) }
-                runCatching { core.installPackageAsUser(clone.packageName, userId) }
-                launched = core.launchApk(clone.packageName, userId)
-            }
-
+            val launched = core.launchApk(clone.packageName, clone.containerUserId)
             if (launched) {
                 EngineResult.Success(Unit)
             } else {
-                val isSplit = isSplitApk(clone.packageName)
-                val hint = if (isSplit) {
-                    "${clone.displayTitle} uses Split APKs/isolated processes and failed to start in sandbox (try Lite version or enable GMS in Settings)."
-                } else {
-                    "Failed to launch ${clone.displayTitle} in space $userId. Try enabling GMS in Settings or using the Lite version."
-                }
-                EngineResult.Failure(hint)
+                EngineResult.Failure("Failed to launch isolated ${clone.displayTitle} (space ${clone.containerUserId}).")
             }
         } catch (e: Throwable) {
-            EngineResult.Failure(e.message ?: "Error launching isolated ${clone.displayTitle}.")
+            EngineResult.Failure(e.message ?: "Error launching isolated clone ${clone.displayTitle}.")
         }
     }
 
@@ -154,23 +95,16 @@ class BlackBoxCloneEngine(
         }
     }
 
-    private fun isSplitApk(packageName: String): Boolean {
-        return runCatching {
-            val info = packageManager.getApplicationInfo(packageName, 0)
-            !info.splitSourceDirs.isNullOrEmpty()
-        }.getOrDefault(false)
-    }
-
     private fun pickAccentForPackage(pkg: String): Long = when {
-        pkg.contains("whatsapp") -> 0xFF16A34AL
-        pkg.contains("facebook") -> 0xFF2563EBL
-        pkg.contains("messenger") || pkg.contains("orca") -> 0xFF0EA5E9L
-        pkg.contains("telegram") -> 0xFF0284C7L
-        pkg.contains("instagram") -> 0xFFE11D48L
-        pkg.contains("youtube") -> 0xFFDC2626L
-        pkg.contains("gmail") || pkg.contains(".gm") -> 0xFFEA580CL
-        pkg.contains("discord") -> 0xFF4F46E5L
-        pkg.contains("freefire") || pkg.contains("pubg") -> 0xFFD97706L
-        else -> 0xFF3B82F6L
+        pkg.contains("whatsapp") -> 0xFF16A34A
+        pkg.contains("facebook") -> 0xFF2563EB
+        pkg.contains("messenger") || pkg.contains("orca") -> 0xFF0EA5E9
+        pkg.contains("telegram") -> 0xFF0284C7
+        pkg.contains("instagram") -> 0xFFE11D48
+        pkg.contains("youtube") -> 0xFFDC2626
+        pkg.contains("gmail") || pkg.contains(".gm") -> 0xFFEA580C
+        pkg.contains("discord") -> 0xFF4F46E5
+        pkg.contains("freefire") || pkg.contains("pubg") -> 0xFFD97706
+        else -> 0xFF3B82F6
     }
 }

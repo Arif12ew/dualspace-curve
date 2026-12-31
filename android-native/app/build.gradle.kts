@@ -48,12 +48,12 @@ android {
     }
 
     compileOptions {
-        sourceCompatibility = if (withBlackBox) JavaVersion.VERSION_21 else JavaVersion.VERSION_17
-        targetCompatibility = if (withBlackBox) JavaVersion.VERSION_21 else JavaVersion.VERSION_17
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
     }
 
     kotlinOptions {
-        jvmTarget = if (withBlackBox) "21" else "17"
+        jvmTarget = "17"
     }
 
     buildFeatures {
