@@ -144,7 +144,7 @@ fun AppsLibraryTab(
                             Text(
                                 text = if (count > 0) {
                                     val c = formatDigits(count, settings.numeralStyle)
-                                    if (isBn) "$cটি ক্লোন আছে" else "$c clone${if (count > 1) "s" else ""} created"
+                                    if (isBn) "${c}টি ক্লোন আছে" else "$c clone${if (count > 1) "s" else ""} created"
                                 } else app.packageName,
                                 fontSize = 12.sp,
                                 color = if (count > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,

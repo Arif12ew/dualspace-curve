@@ -323,7 +323,7 @@ class MainActivity : ComponentActivity() {
                             }
                             statusMessage = if (okCount > 0) {
                                 if (settings.language == AppLanguage.BN)
-                                    "Google Play Services (GMS) $okCountটি Sandbox স্পেসে চালু হয়েছে"
+                                    "Google Play Services (GMS) ${okCount}টি Sandbox স্পেসে চালু হয়েছে"
                                 else
                                     "Google Play Services (GMS) enabled in $okCount Sandbox space(s)"
                             } else {
