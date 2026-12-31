@@ -5,6 +5,7 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose") version "2.0.21" apply false
 }
 
+// Shared extra properties required by ALEX5402/NewBlackbox :Bcore module
 extra["compileSdkVersion"] = 35
 extra["targetSdkVersion"] = 28
 extra["minSdk"] = 21

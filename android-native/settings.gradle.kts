@@ -18,6 +18,8 @@ dependencyResolutionManagement {
 rootProject.name = "DualSpaceCurve"
 include(":app")
 
+// Automatically attaches BlackBox's real virtualization engine (:Bcore) when cloned
+// into android-native/third_party/NewBlackbox by GitHub Actions or Termux.
 val blackboxDir = file("third_party/NewBlackbox")
 if (file("$blackboxDir/Bcore").exists()) {
     listOf("Bcore", "black-reflection", "compiler").forEach { module ->

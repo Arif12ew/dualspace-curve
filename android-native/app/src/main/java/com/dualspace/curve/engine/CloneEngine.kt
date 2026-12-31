@@ -41,6 +41,10 @@ interface CloneEngine {
 
     /** Removes the isolated clone container data for [userId]. */
     suspend fun removeClone(packageName: String, userId: Int): EngineResult<Unit>
+
+    /** Provisions Google Play Services (GMS) inside virtual container [userId] if supported. */
+    suspend fun installGms(userId: Int): EngineResult<Unit> =
+        EngineResult.Failure("GMS installation is not available in this engine mode.", isEngineMissing = true)
 }
 
 /**
