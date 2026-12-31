@@ -1,10 +1,14 @@
 package com.dualspace.curve.ui
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -14,11 +18,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.BugReport
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Upload
@@ -31,10 +38,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.dualspace.curve.admin.WorkProfileStatus
 import com.dualspace.curve.data.AppLanguage
 import com.dualspace.curve.data.AppSettings
@@ -425,12 +436,33 @@ fun SettingsTab(
     onCreateWorkProfile: () -> Unit,
     onExportJson: () -> String,
     onImportJson: (String) -> Unit,
-    onInstallGms: () -> Unit
+    onInstallGms: () -> Unit,
+    onReadSandboxLog: () -> String,
+    onClearSandboxLog: () -> Unit,
+    onShowMessage: (String) -> Unit
 ) {
     val isBn = settings.language == AppLanguage.BN
     val palette = LocalCurvePalette.current
     val context = LocalContext.current
     val scroll = rememberScrollState()
+    val scope = rememberCoroutineScope()
+    var sandboxLogText by remember { mutableStateOf("") }
+    var loadingLog by remember { mutableStateOf(false) }
+
+    fun refreshSandboxLog() {
+        loadingLog = true
+        scope.launch {
+            val loaded = withContext(Dispatchers.IO) {
+                runCatching { onReadSandboxLog() }.getOrElse { "Error reading log: ${it.message}" }
+            }
+            sandboxLogText = loaded
+            loadingLog = false
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        refreshSandboxLog()
+    }
 
     val exportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json")
@@ -647,6 +679,113 @@ fun SettingsTab(
                     Icon(Icons.Rounded.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(if (isBn) "ভল্ট PIN রিসেট করুন" else "Reset Vault PIN")
+                }
+            }
+        }
+
+        SettingsCard(
+            title = if (isBn) "স্যান্ডবক্স ডায়াগনস্টিক লগ (Crash & Logcat)" else "Sandbox Diagnostics Log (Crash & Logcat)"
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(bottom = 8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.BugReport,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = if (isBn)
+                        "কোনো অ্যাপ স্যান্ডবক্সে আটকে গেলে বা ক্র্যাশ করলে নিচের Copy বাটনে চাপ দিয়ে লগটি পাঠান।"
+                    else
+                        "If any app hangs or crashes in Sandbox, tap Copy below and share this exact log.",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    lineHeight = 16.sp
+                )
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 110.dp, max = 220.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color(0xFF0A0D14))
+                    .border(1.dp, palette.cardBorder, RoundedCornerShape(14.dp))
+                    .padding(10.dp)
+            ) {
+                val vScroll = rememberScrollState()
+                val hScroll = rememberScrollState()
+                Text(
+                    text = when {
+                        loadingLog -> if (isBn) "লগ লোড হচ্ছে..." else "Loading log..."
+                        sandboxLogText.isBlank() -> if (isBn) "এখনো কোনো লগ নেই" else "No log recorded yet"
+                        else -> sandboxLogText
+                    },
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 10.sp,
+                    lineHeight = 14.sp,
+                    color = Color(0xFFD6E2FF),
+                    modifier = Modifier
+                        .verticalScroll(vScroll)
+                        .horizontalScroll(hScroll)
+                )
+            }
+
+            Spacer(Modifier.height(10.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FilledTonalButton(
+                    onClick = { refreshSandboxLog() },
+                    shape = RoundedCornerShape(14.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(if (isBn) "রিফ্রেশ" else "Refresh", fontSize = 12.sp, maxLines = 1)
+                }
+                Button(
+                    onClick = {
+                        val content = sandboxLogText
+                        if (content.isNotBlank()) {
+                            runCatching {
+                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                cm?.setPrimaryClip(ClipData.newPlainText("DualSpace Sandbox Log", content))
+                            }
+                            onShowMessage(
+                                if (isBn) "স্যান্ডবক্স লগ কপি হয়েছে" else "Sandbox log copied"
+                            )
+                        } else {
+                            refreshSandboxLog()
+                        }
+                    },
+                    shape = RoundedCornerShape(14.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(if (isBn) "কপি" else "Copy", fontSize = 12.sp, maxLines = 1)
+                }
+                OutlinedButton(
+                    onClick = {
+                        onClearSandboxLog()
+                        refreshSandboxLog()
+                    },
+                    shape = RoundedCornerShape(14.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.Rounded.Delete, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(if (isBn) "মুছুন" else "Clear", fontSize = 12.sp, maxLines = 1)
                 }
             }
         }

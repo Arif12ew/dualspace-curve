@@ -34,6 +34,11 @@ workflows:
       - name: Build Debug APK
         script: |
           cd android-native
+          if [ -f build.gradle ] && [ -f build.gradle.kts ]; then
+            echo "Removing conflicting build.gradle so build.gradle.kts is used"
+            rm -f build.gradle
+          fi
+          head -n 20 third_party/NewBlackbox/Bcore/build.gradle || true
           /tmp/gradle-8.9/bin/gradle assembleDebug --no-daemon
     artifacts:
       - android-native/app/build/outputs/apk/debug/app-debug.apk
