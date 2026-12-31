@@ -39,7 +39,7 @@ object SandboxLogger {
         installed = true
 
         val procName = resolveProcessName(context)
-        log("Init", "process=$procName sdk=${Build.VERSION.SDK_INT} (${Build.RELEASE}) model=${Build.MANUFACTURER} ${Build.MODEL} abis=${Build.SUPPORTED_ABIS.joinToString(",")}")
+        log("Init", "process=$procName sdk=${Build.VERSION.SDK_INT} (${Build.VERSION.RELEASE}) model=${Build.MANUFACTURER} ${Build.MODEL} abis=${Build.SUPPORTED_ABIS.joinToString(",")}")
 
         val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
